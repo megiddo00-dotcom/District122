@@ -638,7 +638,7 @@ async function shareSave(btn){
   const repo=$('#shRepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/+$/,''),tok=$('#shTok').value.trim(),pw=$('#shPw').value;
   if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return toast('저장소를 계정/저장소 형식으로 적으세요');
   if(!SHARE&&(!tok||!pw))return toast('처음에는 토큰과 임원 비밀번호를 모두 넣으세요');
-  if(pw&&pw.length<10)return toast('임원 비밀번호는 10자 이상으로 정하세요');
+  if(pw&&pw.length<4)return toast('임원 비밀번호는 4자 이상으로 정하세요');
   btn.disabled=true;
   if(!DEV)DEV=await devKey(true);
   const cfg=SHARE?{...SHARE}:{iter:600000};
@@ -656,7 +656,7 @@ function shareSec(){
   <details ${sh?'':'open'} style="margin-top:14px"><summary class="btn" style="display:flex;align-items:center;list-style:none">${sh?'설정 바꾸기':'임원 페이지 설정'}</summary>
   <label class="field" style="margin-top:14px"><span>GitHub 저장소 (계정/저장소)</span><input id="shRepo" value="${esc(repo)}" placeholder="예: megiddo00-dotcom/district122" autocapitalize="off" spellcheck="false"></label>
   <label class="field"><span>GitHub 토큰${sh?' (바꿀 때만)':''}</span><input id="shTok" type="password" autocomplete="off" placeholder="github_pat_로 시작"></label>
-  <label class="field"><span>임원 비밀번호, 10자 이상${sh?' (바꿀 때만)':''}</span><input id="shPw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label class="field"><span>임원 비밀번호, 4자 이상${sh?' (바꿀 때만)':''}</span><input id="shPw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <p class="note">토큰과 임원 비밀번호는 이 휴대폰의 기기 열쇠로 잠가 두고 백업 파일에는 넣지 않습니다. 임원 비밀번호는 저장되지 않으니 따로 적어 두세요.</p>
   <div class="sline"><button class="btn pri" data-act="shareSave">저장하고 올리기</button>${sh?'<button class="btn ghost out" data-act="shareOff">임원 공유 끄기</button>':''}</div></details></div>`;
 }
