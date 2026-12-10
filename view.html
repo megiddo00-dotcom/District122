@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>구역회비 임원 보기</title>
+<meta name="claude:search" content="구역 임원이 비밀번호를 넣고 구역회비 입출금 현황을 보는 보기 전용 페이지. 지금 잔액, 회기 합계, 달마다 구역회비 합계와 교구회비·지출 내역, 월말 잔액을 큰 글씨로 위에서 아래로 보여 준다. 구역원 개인별 입금은 나오지 않는다. 짙은 파란 통장 띠 아래 장부가 이어지는 모바일 화면.">
+<meta name="theme-color" content="#005599">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* VOICE: 총무 앱과 같은 통장. 임원은 읽기만 하므로 버튼은 둘뿐.
+   IDEA: 통장 표지(CI 파랑 띠) 아래 달마다 한 장씩 넘기는 장부.
+   PICTURE: 맨 위 큰 잔액, 그 아래 달별 장부 블록(최근 달이 위).
+   COLOUR and TYPE: CI #005599, 흰 종이, 나간 돈만 붉게. Pretendard, 어르신도 읽게 큰 글씨, 숫자 고정폭.
+   LAYOUT: 한 줄 장부, 560px 가운데. */
+:root{color-scheme:light dark;--ci:#005599;--ci2:#00447a;--ciT:light-dark(#e8f1f9,#12304d);
+--bg:light-dark(#fff,#0b121b);--ink:light-dark(#101a26,#e7edf4);--sub:light-dark(#4f5b6a,#a5b2c1);--line:light-dark(#e3e8ee,#223142);--out:light-dark(#d23c3f,#ff7b7d);--in:light-dark(#005599,#7dbcf2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.55 "Pretendard Variable",Pretendard,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #4aa3ea;outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.gate{min-height:100dvh;background:var(--ci);color:#fff;padding:calc(48px + env(safe-area-inset-top)) 24px 40px}
+.gate h1{font-size:32px;margin:0 0 8px;line-height:1.2}
+.gate p{font-size:18px;opacity:.88;margin:0 0 26px}
+.gate label{display:block;font-size:17px;margin-bottom:8px;opacity:.9}
+.gate input[type=password],.gate input[type=text]{width:100%;min-height:60px;border:0;border-radius:14px;padding:12px 16px;font-size:20px;background:#fff;color:#101a26}
+.gate .chk{display:flex;align-items:center;gap:10px;margin:16px 0 22px;font-size:17px}
+.gate .chk input{width:24px;height:24px}
+.gate .go{width:100%;min-height:62px;border:0;border-radius:14px;background:#fff;color:#005599;font-size:21px;font-weight:700;cursor:pointer}
+.gate .go:disabled{opacity:.6}
+.gate .msg{min-height:28px;margin:14px 0 0;color:#ffd6d6;font-size:18px}
+.eye{background:none;border:0;color:#fff;text-decoration:underline;font-size:16px;padding:8px 0;cursor:pointer}
+</style>
+<section class="gate" id="gate" hidden>
+  <h1>구역회비 임원 보기</h1>
+  <p>총무에게 받은 임원 비밀번호를 넣으세요. 보기만 할 수 있습니다.</p>
+  <form id="f" autocomplete="on">
+    <label for="pw">임원 비밀번호</label>
+    <input id="pw" type="password" autocomplete="current-password" required minlength="1">
+    <button type="button" class="eye" id="eye">비밀번호 보이기</button>
+    <label class="chk"><input type="checkbox" id="rem"> 이 휴대폰에서 다시 묻지 않기</label>
+    <button class="go" id="go">열기</button>
+    <p class="msg" id="msg" role="alert"></p>
+  </form>
+</section>
+
+<style>
+.band{background:var(--ci);color:#fff;padding:calc(22px + env(safe-area-inset-top)) 22px 26px}
+.band .g{font-size:18px;opacity:.9}
+.band h1{margin:2px 0 0;font-size:24px;font-weight:700}
+.band small{display:block;margin-top:18px;font-size:18px;opacity:.85}
+.band b{display:block;font-size:clamp(42px,12vw,56px);line-height:1.1;font-weight:800;letter-spacing:-.02em}
+.band .when{margin-top:10px;font-size:16px;opacity:.85}
+.tot{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:18px;background:rgba(255,255,255,.2);border-radius:14px;overflow:hidden}
+.tot div{background:var(--ci2);padding:12px 14px}
+.tot span{display:block;font-size:16px;opacity:.85}
+.tot strong{font-size:21px}
+</style>
+<header id="top"></header>
+
+<style>
+.mon{padding:26px 20px 6px}
+.mon h2{margin:0;font-size:26px;color:var(--in);padding-bottom:8px;border-bottom:3px solid var(--in)}
+.r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:14px 4px;border-bottom:1px solid var(--line);font-size:21px}
+.r b{font-weight:700;white-space:nowrap}
+.r.sub{color:var(--sub)}
+.r.o b{color:var(--out)}
+.r.x{padding:10px 4px 10px 18px;font-size:19px}
+.r.x span{display:flex;gap:12px}.r.x i{font-style:normal;color:var(--sub);min-width:52px}
+.r.x b{color:var(--out);font-weight:600}
+.r.end{background:var(--ciT);border:0;border-radius:14px;padding:16px 16px;margin-top:8px;font-weight:700;font-size:22px}
+.r.end b{color:var(--in);font-size:24px}
+.foot{padding:26px 20px 0;display:flex;gap:10px}
+.foot button{flex:1;min-height:58px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:19px;font-weight:600;cursor:pointer}
+.note{padding:14px 20px 0;color:var(--sub);font-size:16px}
+</style>
+<main id="view"></main>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>Math.round(+n||0).toLocaleString('ko-KR');
+const ymL=ym=>ym.slice(0,4)+'년 '+(+ym.slice(5))+'월';
+const te=new TextEncoder(),td=new TextDecoder();
+const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+/* 이 휴대폰 기억: 비밀번호에서 만든 열쇠(꺼낼 수 없는 키)만 IndexedDB에 둔다. 비밀번호 글자는 저장하지 않는다. */
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('gy122-view',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const kv=(mode,fn)=>idb().then(db=>new Promise((res,rej)=>{const t=db.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+const kvGet=k=>kv('readonly',s=>s.get(k)).catch(()=>null),kvSet=(k,v)=>kv('readwrite',s=>s.put(v,k)).catch(()=>{}),kvDel=k=>kv('readwrite',s=>s.delete(k)).catch(()=>{});
+async function derive(pw,salt,iter){const b=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:fromB64(salt),iterations:iter,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['decrypt'])}
+async function open_(box,key){return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(box.iv)},key,fromB64(box.ct))))}
+let BOX=null;
+async function fetchBox(){const r=await fetch('share.json?t='+Date.now(),{cache:'no-store'});if(r.status===404)throw new Error('none');if(!r.ok)throw new Error('net');return r.json()}
+
+function gate(msg){$('#top').innerHTML='';$('#view').innerHTML='';$('#gate').hidden=false;$('#msg').textContent=msg||'';$('#go').disabled=false;$('#go').textContent='열기'}
+function show(d){
+  $('#gate').hidden=true;
+  const months=d.months.slice().reverse(),last=d.months[d.months.length-1]||{};
+  $('#top').innerHTML=`<section class="band"><div class="g">${esc(d.group)}</div><h1>임원 보기</h1>
+   <small>지금 잔액</small><b>${won(d.balance)}원</b>
+   <div class="tot"><div><span>회기 들어온 돈</span><strong>${won(d.totIn)}원</strong></div><div><span>회기 나간 돈</span><strong>${won(d.totOut)}원</strong></div></div>
+   <div class="when">${esc(d.updated)} 총무가 올린 내용</div></section>`;
+  $('#view').innerHTML=(months.map(m=>`<section class="mon"><h2>${ymL(m.ym)}</h2>
+    <div class="r sub"><span>월초 잔액</span><b>${won(m.open)}원</b></div>
+    <div class="r"><span>구역회비</span><b>${m.dues?'+ ':''}${won(m.dues)}원</b></div>
+    ${m.interest?`<div class="r"><span>이자</span><b>+ ${won(m.interest)}원</b></div>`:''}
+    ${(m.inc||[]).map(x=>`<div class="r"><span>${esc(x.t)}</span><b>+ ${won(x.v)}원</b></div>`).join('')}
+    <div class="r o"><span>교구회비</span><b>${m.parish?'− ':''}${won(m.parish)}원</b></div>
+    ${(m.ex||[]).map(x=>`<div class="r x"><span><i>${esc(x.d)}</i>${esc(x.t)}</span><b>− ${won(x.v)}원</b></div>`).join('')}
+    <div class="r end"><span>월말 잔액</span><b>${won(m.end)}원</b></div></section>`).join('')||'<p class="note">아직 기록이 없습니다.</p>')
+  +`<p class="note">보기 전용 페이지입니다. 구역원 개인별 입금은 나오지 않습니다.</p>
+    <div class="foot"><button id="rf">새로 고침</button><button id="fg">이 휴대폰에서 잊기</button></div>`;
+  $('#rf').onclick=()=>start(true);
+  $('#fg').onclick=async()=>{await kvDel('key');BOX=null;gate('잊었습니다. 다시 보려면 비밀번호를 넣으세요.')};
+}
+async function start(refresh){
+  if(!(window.crypto&&crypto.subtle)){gate('https 주소에서 크롬으로 열어 주세요.');return}
+  try{BOX=await fetchBox()}catch(e){gate(e.message==='none'?'아직 총무가 올린 내용이 없습니다.':'인터넷 연결을 확인해 주세요.');return}
+  const saved=await kvGet('key');
+  if(saved&&saved.salt===BOX.salt){try{return show(await open_(BOX,saved.key))}catch(e){await kvDel('key')}}
+  gate(saved?'비밀번호가 바뀌었습니다. 새 임원 비밀번호를 넣으세요.':'');
+}
+$('#eye').onclick=()=>{const p=$('#pw'),v=p.type==='password';p.type=v?'text':'password';$('#eye').textContent=v?'비밀번호 숨기기':'비밀번호 보이기'};
+$('#f').addEventListener('submit',async e=>{e.preventDefault();
+  const pw=$('#pw').value;if(!pw)return;$('#go').disabled=true;$('#go').textContent='여는 중…';$('#msg').textContent='';
+  try{if(!BOX)BOX=await fetchBox();const key=await derive(pw,BOX.salt,BOX.iter),d=await open_(BOX,key);
+    if($('#rem').checked)await kvSet('key',{key,salt:BOX.salt});$('#pw').value='';show(d)}
+  catch(err){gate(BOX?'비밀번호가 맞지 않습니다.':'아직 총무가 올린 내용이 없습니다.')}
+});
+start();
+}
+</script>
+</body>
+</html>

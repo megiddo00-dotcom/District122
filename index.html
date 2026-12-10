@@ -221,7 +221,7 @@ async function unseal(box,key){const pt=await crypto.subtle.decrypt({name:'AES-G
 const valid=d=>!!(d&&d.settings&&Array.isArray(d.members)&&Array.isArray(d.tx));
 function fresh(o){return{v:1,settings:{group:o.group,start:o.start,opening:o.opening,openingDate:o.openingDate,parish:200000,symbol:null},
   members:o.names.map(n=>({id:'m'+uid(),name:n,active:true})),fees:[],tx:[],items:[],sent:{}}}
-let S=null,K=null,SALT=null,DEV=null,storeOK=true,saveQ=Promise.resolve();
+let S=null,K=null,SALT=null,DEV=null,SHARE=null,storeOK=true,saveQ=Promise.resolve();
 const readBox=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
 /* 기기 열쇠: 이 휴대폰 브라우저 안에서만 쓰이고 밖으로 꺼낼 수 없는(non-extractable) AES 키. IndexedDB에 보관.
    저장 기록 = 기기 열쇠로 감싼 [비밀번호로 잠근 기록]. 백업은 비밀번호 층만 담아 새 휴대폰에서 복원할 수 있다. */
@@ -236,7 +236,7 @@ async function readInner(){const box=readBox();if(!box)return null;if(box.ct)ret
 function save(){if(!K||!S)return;const snap=JSON.stringify(S),k=K,s=SALT;
   saveQ=saveQ.then(async()=>{if(!DEV)DEV=await devKey(true);const inner=JSON.stringify(await seal(snap,k,s)),iv=crypto.getRandomValues(new Uint8Array(12));
     const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},DEV.key,te.encode(inner));
-    localStorage.setItem(KEY,JSON.stringify({app:'gy122-dues',v:3,dev:{iv:toB64(iv),ct:toB64(ct)}}));storeOK=true})
+    localStorage.setItem(KEY,JSON.stringify({app:'gy122-dues',v:3,dev:{iv:toB64(iv),ct:toB64(ct)}}));storeOK=true;if(SHARE)scheduleUpload()})
   .catch(()=>{storeOK=false;toast('이 휴대폰에 저장하지 못했습니다. 백업을 받아 두세요.')})}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const failGet=()=>{try{return JSON.parse(localStorage.getItem(FAIL))||{n:0,until:0}}catch(e){return{n:0,until:0}}};
@@ -264,7 +264,7 @@ function status(mid,R){
   const a=alloc(mid),need=R+1;
   if(!a.total)return{a,txt:'미입금',k:'u',miss:need};
   const d=a.paid-need;
-  if(a.paid>=12)return{a,txt:'회기 전체 완납',k:'p',miss:0};
+  if(a.paid>=12)return{a,txt:'회비 전체 완납',k:'p',miss:0};
   if(d>0)return{a,txt:'선납 '+d+'개월',k:'p',miss:0};
   if(d===0)return{a,txt:'완납',k:'p',miss:0};
   return{a,txt:'미납 '+(-d)+'개월',k:'u',miss:-d};
@@ -389,6 +389,7 @@ function vSet(){
   <div class="sec"><h2>보안</h2><p class="hint">기록은 이 휴대폰 안에만 있고, 총무 비밀번호와 이 휴대폰의 기기 열쇠로 두 겹 잠겨 있습니다. 다른 휴대폰에서는 비밀번호를 알아도 이 기록을 열거나 고칠 수 없습니다. 앱을 5분 넘게 떠나 있으면 다시 잠깁니다.</p>
   <dl class="kv"><dt>등록된 휴대폰</dt><dd>이 휴대폰${DEV?' · '+md(DEV.at)+' 등록':''}</dd></dl>
   <div class="sline"><button class="btn" data-act="lockNow">지금 잠그기</button><button class="btn" data-act="pinChange">비밀번호 바꾸기</button></div></div>
+  ${shareSec()}
   <div class="sec"><h2>백업</h2><p class="hint">한 달에 한 번 백업 파일을 받아 구글 드라이브 등에 두세요. 백업 파일도 지금 비밀번호로 잠겨 있어, 비밀번호를 잊으면 열 수 없습니다.</p>
   <div class="sline"><button class="btn" data-act="backup">백업 받기</button><label class="btn" style="display:grid;place-items:center">백업 불러오기<input type="file" accept="application/json,.json" id="bkFile" hidden></label></div></div>
   <div class="sec"><button class="btn ghost out" data-act="reset">이 휴대폰의 기록 모두 지우기</button></div>`;
@@ -537,7 +538,7 @@ async function drawInd(mid,R){
   let msg;
   if(!st.a.total)msg=(R===0?mL(ms[0])+'분':mL(ms[0])+'~'+mL(ms[R])+'분')+' 미납';
   else if(st.k==='u')msg=(st.miss===1?mL(ms[R])+'분':mL(ms[st.a.paid])+'~'+mL(ms[R])+'분')+' 미납';
-  else msg=st.a.paid>=12?'회기 전체 완납':mL(ms[st.a.paid-1])+'분까지 완납'+(st.txt.startsWith('선납')?' ('+st.txt+')':'');
+  else msg=st.a.paid>=12?'회비 전체 완납':mL(ms[st.a.paid-1])+'분까지 완납'+(st.txt.startsWith('선납')?' ('+st.txt+')':'');
   const red=st.k==='u';rr(x,P,y+130,W-2*P,120,28);x.fillStyle=red?'#fdeeee':'#e8f1f9';x.fill();
   let fs=48;x.font=`800 ${fs}px ${FONT}`;while(x.measureText(msg).width>W-2*P-60&&fs>34){fs-=2;x.font=`800 ${fs}px ${FONT}`}
   txt(x,msg,W/2,y+190+fs*.36,fs,800,red?'#d23c3f':'#005599','center');
@@ -593,6 +594,73 @@ async function share(c,name,ttl){
     $('#sheet [data-x]').onclick=()=>{closeSheet();r(true)};onClose=()=>r(false)});
 }
 
+/* ---------- 임원 페이지 ----------
+   구역원 이름 없이 달별 합계·지출 내역만 임원 비밀번호(PBKDF2 60만 회 → AES-GCM)로 잠가 share.json으로 올린다.
+   GitHub 토큰은 기기 열쇠로 잠가 IndexedDB에만 두고 백업에는 넣지 않는다 → 등록된 총무 휴대폰에서만 올릴 수 있다. */
+const fmtAt=ts=>{const d=new Date(ts);return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const shareURL=()=>{const r=(S.settings.shareRepo||'').split('/');return r.length===2?`https://${r[0].toLowerCase()}.github.io/${r[1]}/view.html`:''};
+function shareData(){
+  const now=today().slice(0,7),list=MONTHS().filter(ym=>ym<=now),all=doneTx(),d=new Date();
+  const line=t=>({d:md(t.date),t:title(t),v:t.amount});
+  return{group:S.settings.group,updated:(d.getMonth()+1)+'월 '+d.getDate()+'일 '+pad(d.getHours())+':'+pad(d.getMinutes()),balance:balance(),
+    totIn:all.filter(t=>t.type==='in').reduce((a,t)=>a+t.amount,0),totOut:all.filter(t=>t.type==='out').reduce((a,t)=>a+t.amount,0),
+    months:list.map(ym=>{const tx=sortTx(all.filter(t=>t.date.slice(0,7)===ym)),sm=f=>tx.filter(f).reduce((a,t)=>a+t.amount,0);
+      return{ym,open:balBefore(ym),dues:sm(t=>t.cat==='dues'),interest:sm(t=>t.cat==='interest'),inc:tx.filter(t=>t.cat==='other_in').map(line),
+        parish:sm(t=>t.cat==='parish'),ex:tx.filter(t=>t.cat==='expense').map(line),end:balBefore(addM(ym,1))}})};
+}
+let upT=null,upBusy=false;
+function scheduleUpload(){if(!SHARE)return;SHARE.pending=true;idbSet('share',SHARE).catch(()=>{});clearTimeout(upT);upT=setTimeout(()=>upload(false),4000)}
+async function upload(manual){
+  clearTimeout(upT);
+  if(!SHARE||!S||!S.settings.shareRepo){if(manual)toast('임원 페이지 설정을 먼저 하세요');return}
+  if(upBusy){upT=setTimeout(()=>upload(manual),3000);return}
+  upBusy=true;
+  try{
+    if(!DEV)DEV=await devKey(false);if(!DEV)throw new Error('이 휴대폰의 기기 열쇠가 없습니다');
+    const token=td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(SHARE.tiv)},DEV.key,fromB64(SHARE.tct)));
+    const iv=crypto.getRandomValues(new Uint8Array(12)),ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},SHARE.key,te.encode(JSON.stringify(shareData())));
+    const file=JSON.stringify({app:'gy122-share',v:1,iter:SHARE.iter,salt:SHARE.salt,iv:toB64(iv),ct:toB64(ct)});
+    const url=`https://api.github.com/repos/${S.settings.shareRepo}/contents/share.json`,H={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+    for(let tryN=0;;tryN++){
+      let sha;const g=await fetch(url,{headers:H,cache:'no-store'});
+      if(g.status===401||g.status===403)throw new Error('토큰이 맞지 않거나 이 저장소에 쓸 권한이 없습니다');
+      if(g.ok)sha=(await g.json()).sha;else if(g.status!==404)throw new Error('저장소를 찾지 못했습니다 ('+g.status+')');
+      const r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'임원 보기 갱신',content:btoa(file),...(sha?{sha}:{})})});
+      if(r.ok)break;
+      if((r.status===409||r.status===422)&&tryN<1)continue;
+      throw new Error('GitHub가 받지 않았습니다 ('+r.status+')');
+    }
+    SHARE.pending=false;SHARE.at=Date.now();await idbSet('share',SHARE);if(manual)toast('임원 페이지에 올렸습니다. 1~5분 뒤 보입니다.');if(tab==='set')render();
+  }catch(e){if(manual||navigator.onLine)toast('임원 페이지 올리기 실패: '+(e.message||'인터넷 연결을 확인하세요'))}
+  finally{upBusy=false}
+}
+async function shareSave(btn){
+  const repo=$('#shRepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\/+$/,''),tok=$('#shTok').value.trim(),pw=$('#shPw').value;
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return toast('저장소를 계정/저장소 형식으로 적으세요');
+  if(!SHARE&&(!tok||!pw))return toast('처음에는 토큰과 임원 비밀번호를 모두 넣으세요');
+  if(pw&&pw.length<10)return toast('임원 비밀번호는 10자 이상으로 정하세요');
+  btn.disabled=true;
+  if(!DEV)DEV=await devKey(true);
+  const cfg=SHARE?{...SHARE}:{iter:600000};
+  if(tok){const iv=crypto.getRandomValues(new Uint8Array(12));cfg.tiv=toB64(iv);cfg.tct=toB64(await crypto.subtle.encrypt({name:'AES-GCM',iv},DEV.key,te.encode(tok)))}
+  if(pw){const salt=crypto.getRandomValues(new Uint8Array(16)),b=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);cfg.salt=toB64(salt);
+    cfg.key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:cfg.iter,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['encrypt'])}
+  await idbSet('share',cfg);SHARE=cfg;S.settings.shareRepo=repo;save();await saveQ;clearTimeout(upT);render();upload(true);
+}
+function shareSec(){
+  const sh=SHARE,repo=S.settings.shareRepo||'',url=shareURL();
+  return `<div class="sec"><h2>임원 페이지</h2><p class="hint">임원은 주소를 열고 임원 비밀번호를 넣어 보기만 합니다. 구역원 개인별 입금은 올라가지 않습니다. 저장할 때마다 몇 초 뒤 자동으로 올라가고, 임원 화면에 보이기까지 1~5분 걸립니다.</p>
+  ${sh?`<dl class="kv"><dt>상태</dt><dd>${sh.pending?'올릴 내용 있음':'최신'}</dd><dt>마지막으로 올림</dt><dd>${sh.at?fmtAt(sh.at):'아직 없음'}</dd></dl>
+  <label class="field"><span>임원 페이지 주소</span><input readonly value="${esc(url)}"></label>
+  <div class="sline"><button class="btn" data-act="shareCopy">주소 복사</button><button class="btn pri" data-act="shareNow">지금 올리기</button></div>`:''}
+  <details ${sh?'':'open'} style="margin-top:14px"><summary class="btn" style="display:flex;align-items:center;list-style:none">${sh?'설정 바꾸기':'임원 페이지 설정'}</summary>
+  <label class="field" style="margin-top:14px"><span>GitHub 저장소 (계정/저장소)</span><input id="shRepo" value="${esc(repo)}" placeholder="예: megiddo00-dotcom/district122" autocapitalize="off" spellcheck="false"></label>
+  <label class="field"><span>GitHub 토큰${sh?' (바꿀 때만)':''}</span><input id="shTok" type="password" autocomplete="off" placeholder="github_pat_로 시작"></label>
+  <label class="field"><span>임원 비밀번호, 10자 이상${sh?' (바꿀 때만)':''}</span><input id="shPw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <p class="note">토큰과 임원 비밀번호는 이 휴대폰의 기기 열쇠로 잠가 두고 백업 파일에는 넣지 않습니다. 임원 비밀번호는 저장되지 않으니 따로 적어 두세요.</p>
+  <div class="sline"><button class="btn pri" data-act="shareSave">저장하고 올리기</button>${sh?'<button class="btn ghost out" data-act="shareOff">임원 공유 끄기</button>':''}</div></details></div>`;
+}
+
 /* ---------- 백업 ---------- */
 async function backup(){
   const s=JSON.stringify(await seal(JSON.stringify(S),K,SALT)),name=`회비백업-${today()}.json`,file=new File([s],name,{type:'application/json'});
@@ -628,8 +696,12 @@ document.addEventListener('click',async e=>{
   else if(a==='mAdd'){const n=S.members.length+1;S.members.push({id:'m'+uid(),name:'새 구역원 '+n,active:true});save();render();memberSheet(S.members[S.members.length-1].id)}
   else if(a==='backup')backup();
   else if(a==='lockNow')lockScreen();
+  else if(a==='shareSave')shareSave(el);
+  else if(a==='shareNow')upload(true);
+  else if(a==='shareCopy'){try{await navigator.clipboard.writeText(shareURL());toast('주소를 복사했습니다')}catch(e){toast('주소 칸을 길게 눌러 복사하세요')}}
+  else if(a==='shareOff'){if(await ask('임원 공유를 끌까요? 이미 올라간 내용은 GitHub 저장소의 share.json을 직접 지워야 사라집니다.','끄기',1)){try{await idbDel('share')}catch(e){}SHARE=null;delete S.settings.shareRepo;save();render();toast('임원 공유를 껐습니다')}}
   else if(a==='pinChange')pinChange();
-  else if(a==='reset'){if(await ask('이 휴대폰의 회비 기록과 기기 등록을 모두 지울까요? 백업 파일이 없으면 되살릴 수 없습니다.','모두 지우기',1)){await saveQ;try{localStorage.removeItem(KEY)}catch(e){}try{await idbDel('device')}catch(e){}K=S=SALT=DEV=null;setupScreen(null)}}
+  else if(a==='reset'){if(await ask('이 휴대폰의 회비 기록과 기기 등록을 모두 지울까요? 백업 파일이 없으면 되살릴 수 없습니다.','모두 지우기',1)){await saveQ;try{localStorage.removeItem(KEY)}catch(e){}try{await idbDel('device');await idbDel('share')}catch(e){}K=S=SALT=DEV=SHARE=null;setupScreen(null)}}
 });
 document.addEventListener('change',e=>{
   const t=e.target;
@@ -640,7 +712,8 @@ document.addEventListener('change',e=>{
 
 /* ---------- 잠금 화면 ---------- */
 function showLock(html){closeSheet();const l=$('#lock');l.innerHTML=html;l.classList.add('on');document.body.style.overflow='hidden'}
-function hideLock(){const l=$('#lock');l.classList.remove('on');l.innerHTML='';document.body.style.overflow=''}
+function hideLock(){const l=$('#lock');l.classList.remove('on');l.innerHTML='';document.body.style.overflow='';
+  if(K)idbGet('share').then(c=>{SHARE=c||null;if(SHARE&&SHARE.pending)scheduleUpload();if(tab==='set')render()}).catch(()=>{})}
 function pinPad(host,title,sub,onPin){
   let v='',busy=false;
   host.innerHTML=`<div class="pin"><h2>${title}</h2><p class="psub">${sub}</p><div class="dots"></div><p class="err" role="alert"></p><div class="pad">${[1,2,3,4,5,6,7,8,9,'',0,'del'].map(k=>k===''?'<span></span>':`<button type="button" data-k="${k}" aria-label="${k==='del'?'한 자리 지우기':k}">${k==='del'?'⌫':k}</button>`).join('')}</div></div>`;
