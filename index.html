@@ -40,7 +40,7 @@ button{cursor:pointer}
 .band{position:relative;background:var(--ci);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 22px 26px;overflow:hidden}
 .band .mark{position:absolute;right:-24px;bottom:-30px;width:210px;height:210px;opacity:.14;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center}
 .band .grp{display:flex;align-items:center;gap:8px;font-size:17px;opacity:.88}
-.lwm{position:fixed;right:-70px;bottom:-30px;width:380px;height:380px;opacity:.09;background-position:center;background-size:contain;background-repeat:no-repeat;pointer-events:none}
+.lwm{position:fixed;right:-105px;bottom:-105px;width:440px;height:440px;opacity:.09;background-position:center;background-size:contain;background-repeat:no-repeat;pointer-events:none}
 .lock .pin,.lock .setup{position:relative}
 .band h1{margin:4px 0 0;font-size:23px;font-weight:600;letter-spacing:-.01em}
 .bal{margin-top:18px}
@@ -602,7 +602,7 @@ async function share(c,name,ttl){
    구역원 이름 없이 달별 합계·지출 내역만 임원 비밀번호(PBKDF2 60만 회 → AES-GCM)로 잠가 share.json으로 올린다.
    GitHub 토큰은 기기 열쇠로 잠가 IndexedDB에만 두고 백업에는 넣지 않는다 → 등록된 총무 휴대폰에서만 올릴 수 있다. */
 const fmtAt=ts=>{const d=new Date(ts);return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
-const shareURL=()=>{const r=normRepo(S.settings.shareRepo).split('/');return r.length===2?`https://${r[0].toLowerCase()}.github.io/${r[1]}/view.html`:''};
+const shareURL=()=>{const r=normRepo(S.settings.shareRepo).split('/');return r.length===2?`https://${r[0].toLowerCase()}.github.io/${r[1]}/view`:''};
 function shareData(){
   const now=today().slice(0,7),list=MONTHS().filter(ym=>ym<=now),all=doneTx(),d=new Date();
   const line=t=>({d:md(t.date),t:title(t),v:t.amount});
@@ -630,7 +630,7 @@ async function upload(manual){
       let sha;const g=await fetch(url,{headers:H,cache:'no-store'});
       if(g.status===401||g.status===403)throw new Error('토큰이 맞지 않거나 이 저장소에 쓸 권한이 없습니다');
       if(g.ok)sha=(await g.json()).sha;else if(g.status!==404)throw new Error('GitHub 응답 '+g.status);
-      const r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'임원 보기 갱신',content:btoa(file),...(sha?{sha}:{})})});
+      const r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({message:'회비 현황 업데이트',content:btoa(file),...(sha?{sha}:{})})});
       if(r.ok)break;
       if((r.status===409||r.status===422)&&tryN<1)continue;
       if(r.status===404)throw new Error('저장소를 찾지 못했습니다. 저장소 칸이 "'+S.settings.shareRepo+'"처럼 계정/저장소 형식인지, 토큰을 만들 때 이 저장소를 골랐는지 확인하세요');
@@ -714,7 +714,7 @@ document.addEventListener('click',async e=>{
   else if(a==='lockNow')lockScreen();
   else if(a==='shareSave')shareSave(el);
   else if(a==='shareNow')upload(true);
-  else if(a==='shareTell'){const t=`${S.settings.group} 회비 임원 보기\n${shareURL()}\n전해드린 비밀번호를 입력하세요.`;
+  else if(a==='shareTell'){const t=`${S.settings.group} 회비\n${shareURL()}\n전해드린 비밀번호를 입력하세요.`;
     try{if(navigator.share){await navigator.share({text:t});return}}catch(e){if(e.name==='AbortError')return}
     try{await navigator.clipboard.writeText(t);toast('안내 글을 복사했습니다. 임원 카톡방에 붙여 넣으세요')}catch(e){toast('주소를 길게 눌러 복사하세요')}}
   else if(a==='shareCopy'){try{await navigator.clipboard.writeText(shareURL());toast('주소를 복사했습니다')}catch(e){toast('주소 칸을 길게 눌러 복사하세요')}}
