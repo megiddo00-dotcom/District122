@@ -189,11 +189,11 @@ function show(d){
     ${(m.ex||[]).map(x=>`<div class="r x"><span><i>${esc(x.d)}</i>${esc(x.t)}</span><b>− ${won(x.v)}원</b></div>`).join('')}
     <div class="r end"><span>월말 잔액</span><b>${won(m.end)}원</b></div></section>`).join('')||'<p class="note">아직 기록이 없습니다.</p>')
   +`
-    <div class="foot"><button class="xl" id="xl">${lab} 엑셀로 받기</button><button id="rf">새로 고침</button><button id="fg">로그아웃</button></div>`;
+    <div class="foot"><button class="xl" id="xl">엑셀로 받기</button><button id="rf">새로 고침</button><button id="fg">로그아웃</button></div>`;
   $('#top').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{MODE=b.dataset.m;show(D)});
   $('#top').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{QI=+b.dataset.q;show(D)});
   $('#rf').onclick=()=>start();
-  $('#xl').onclick=()=>xlsx(shown,lab,$('#xl'));
+  $('#xl').onclick=()=>xlsx(D.months,range(D.months),$('#xl'));
   $('#fg').onclick=async()=>{await kvDel('key');BOX=null;gate('로그아웃했습니다. 다시 보려면 비밀번호를 입력하세요.')};
 }
 async function start(){
