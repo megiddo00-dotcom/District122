@@ -40,8 +40,8 @@ button{cursor:pointer}
 .band{position:relative;background:var(--ci);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 22px 26px;overflow:hidden}
 .band .mark{position:absolute;right:-24px;bottom:-30px;width:210px;height:210px;opacity:.14;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center}
 .band .grp{display:flex;align-items:center;gap:8px;font-size:17px;opacity:.88}
-.band .grp .bd{flex:none;width:32px;height:32px;border-radius:50%;background:#fff;display:grid;place-items:center}.band .grp .bd img{width:26px;height:26px;object-fit:contain}
-.lbd{width:84px;height:84px;margin:0 auto 14px;border-radius:50%;background:#fff;display:grid;place-items:center}.lbd img{width:66px;height:66px;object-fit:contain}
+.lwm{position:fixed;right:-70px;bottom:-30px;width:380px;height:380px;opacity:.09;background-position:center;background-size:contain;background-repeat:no-repeat;pointer-events:none}
+.lock .pin,.lock .setup{position:relative}
 .band h1{margin:4px 0 0;font-size:23px;font-weight:600;letter-spacing:-.01em}
 .bal{margin-top:18px}
 .bal small{display:block;font-size:17px;opacity:.82}
@@ -305,7 +305,7 @@ function render(){
   ({home:vHome,pay:vPay,list:vList,rep:vRep,set:vSet})[tab]();
 }
 const markCSS=()=>symURL()?`<div class="mark" style="background-image:url('${SYM}')"></div>`:'';
-const grpLine=()=>`<div class="grp">${symURL()?`<span class="bd"><img src="${SYM}" alt=""></span>`:''}<span>${esc(S.settings.group)}</span></div>`;
+const grpLine=()=>`<div class="grp"><span>${esc(S.settings.group)}</span></div>`;
 function bar(t){$('#top').innerHTML=`<div class="bar"><h1>${t}</h1><span class="sp"></span><span class="grp">${esc(S.settings.group)}</span></div>`}
 
 /* ---------- 홈 ---------- */
@@ -385,8 +385,8 @@ function vSet(){
   <div class="sline"><label class="field" style="flex:1"><span>이월금(원)</span><input id="sOpen" inputmode="numeric" class="num" value="${won(s.opening)}"></label><label class="field" style="flex:1"><span>이월 날짜</span><input id="sOpenD" type="date" value="${s.openingDate}"></label></div>
   <label class="field"><span>교구회비 월 금액(원)</span><input id="sParish" inputmode="numeric" value="${won(s.parish)}"></label>
   <button class="btn pri" data-act="saveSet">저장</button></div>
-  <div class="sec"><h2>교회 심벌</h2><p class="hint">통장 띠, 보고 이미지, 임원 페이지에 교회 심벌이 옅게 들어갑니다.</p>
-  <div class="sline"><span class="lbd" style="width:64px;height:64px;margin:0;border:1px solid var(--line)"><img src="${SYM}" alt="교회 심벌" style="width:50px;height:50px"></span><button class="chip" data-act="symToggle" aria-pressed="${!s.symbolOff}">${s.symbolOff?'심벌 꺼짐':'심벌 켜짐'}</button></div></div>
+  <div class="sec"><h2>교회 심벌</h2><p class="hint">통장 띠, 보고 이미지, 임원 페이지 배경에 교회 심벌이 워터마크로 옅게 깔립니다.</p>
+  <button class="chip" data-act="symToggle" aria-pressed="${!s.symbolOff}">${s.symbolOff?'심벌 워터마크 꺼짐':'심벌 워터마크 켜짐'}</button></div>
   <div class="sec"><h2>구역원</h2></div>
   ${S.members.map((m,i)=>`<div class="row"><div class="n"><b>${esc(m.name)}</b><small>${feeFor(m.id,MONTHS()[curIdx()])?'월 '+won(feeFor(m.id,MONTHS()[curIdx()]))+'원':'월회비 미정'}${m.active?'':' · 빠짐'}</small></div><button class="btn sm ghost" data-act="mUp" data-i="${i}" aria-label="위로">▲</button><button class="btn sm" data-act="member" data-id="${m.id}">관리</button></div>`).join('')}
   <div class="sec"><button class="btn" data-act="mAdd">구역원 추가</button></div>
@@ -516,7 +516,7 @@ function txt(x,s,X,Y,size,w=400,color='#101a26',align='left'){x.font=`${w} ${siz
 async function header(x,W,H,lines){
   x.fillStyle='#005599';x.fillRect(0,0,W,H);
   const img=await loadSym();if(img){const k=H*1.05/img.height,w=img.width*k,h=img.height*k;x.save();x.beginPath();x.rect(0,0,W,H);x.clip();x.globalAlpha=.14;x.drawImage(img,W-w*.78,H-h*.8,w,h);x.restore()}
-  let X=64;if(img){x.beginPath();x.arc(X+26,74,26,0,Math.PI*2);x.fillStyle='#fff';x.fill();const k=40/Math.max(img.width,img.height);x.drawImage(img,X+26-img.width*k/2,74-img.height*k/2,img.width*k,img.height*k);X+=66}
+  const X=64;
   txt(x,S.settings.group,X,88,38,600,'rgba(255,255,255,.9)');
   lines.forEach(([s,size,w,y,a])=>txt(x,s,64,y,size,w,`rgba(255,255,255,${a})`));
 }
@@ -729,7 +729,7 @@ document.addEventListener('change',e=>{
 });
 
 /* ---------- 잠금 화면 ---------- */
-function showLock(html){closeSheet();const l=$('#lock');l.innerHTML=html;l.classList.add('on');document.body.style.overflow='hidden'}
+function showLock(html){closeSheet();const l=$('#lock');l.innerHTML=`<div class="lwm" style="background-image:url('${SYM}')"></div>`+html;l.classList.add('on');document.body.style.overflow='hidden'}
 function hideLock(){const l=$('#lock');l.classList.remove('on');l.innerHTML='';document.body.style.overflow='';
   if(K)idbGet('share').then(c=>{SHARE=c||null;if(SHARE&&SHARE.pending)scheduleUpload();if(tab==='set')render()}).catch(()=>{})}
 function pinPad(host,title,sub,onPin){
@@ -748,7 +748,7 @@ async function lockScreen(){
   try{box=await readInner()}catch(e){return setupScreen(null,'이 휴대폰에는 기기 열쇠가 없어 저장된 기록을 열 수 없습니다. 등록된 휴대폰이 아니거나 브라우저 데이터가 지워진 경우입니다. 백업 파일로 다시 시작하세요.')}
   if(!box)return setupScreen(null);
   showLock('<div id="lk"></div>');
-  pinPad($('#lk'),`<span class="lbd"><img src="${SYM}" alt=""></span>회비 통장`,'비밀번호 6자리를 누르세요',async pin=>{
+  pinPad($('#lk'),'회비 통장','비밀번호 6자리를 누르세요',async pin=>{
     const f=failGet();if(Date.now()<f.until)return Math.ceil((f.until-Date.now())/1000)+'초 뒤에 다시 시도하세요';
     try{const salt=fromB64(box.salt),key=await deriveKey(pin,salt);S=await unseal(box,key);K=key;SALT=salt;failSet({n:0,until:0});
       if(!readBox().dev)save();
