@@ -19,7 +19,8 @@
 --bg:light-dark(#fff,#0b121b);--ink:light-dark(#101a26,#e7edf4);--sub:light-dark(#4f5b6a,#a5b2c1);--line:light-dark(#e3e8ee,#223142);--soft:light-dark(#f2f5f8,#16222f);--out:light-dark(#d23c3f,#ff7b7d);--in:light-dark(#005599,#7dbcf2)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.55 "Pretendard Variable",Pretendard,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+html{overscroll-behavior-y:none}
+body{overscroll-behavior-y:none;margin:0;background:var(--bg);color:var(--ink);font:19px/1.55 "Pretendard Variable",Pretendard,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
 button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid #4aa3ea;outline-offset:2px}
 .wrap{max-width:560px;margin:0 auto;padding-bottom:calc(40px + env(safe-area-inset-bottom))}
@@ -91,7 +92,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .r.x b{color:var(--out);font-weight:600}
 .r.end{background:var(--ciT);border:0;border-radius:14px;padding:16px;margin-top:8px;font-weight:700;font-size:22px}
 .r.end b{color:var(--in);font-size:24px}
-.foot{padding:26px 20px 0;display:flex;gap:10px}
+.foot{padding:26px 20px 0;display:flex;flex-wrap:wrap;gap:10px}
+.foot .xl{flex:1 1 100%;background:var(--ci);border-color:var(--ci);color:#fff}
 .foot button{flex:1;min-height:58px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:19px;font-weight:600}
 .note{padding:14px 20px 0;color:var(--sub);font-size:16px}
 </style>
@@ -132,6 +134,35 @@ async function tryPin(){
   busy=false;
 }
 
+/* ---------- 엑셀로 받기: 지금 화면에 보이는 기간만 ---------- */
+const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const pad=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=XLSX_URL;sc.onload=res;sc.onerror=()=>rej(new Error('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요'));document.head.appendChild(sc)})}
+async function xlsx(ms,lab,btn){
+  btn.disabled=true;const old=btn.textContent;btn.textContent='만드는 중…';
+  try{
+    await loadXLSX();const X=window.XLSX;
+    const sum=[['월','월초 잔액(원)','구역회비(원)','이자(원)','기타수입(원)','교구회비(원)','그 밖의 지출(원)','월말 잔액(원)']];
+    const det=[['월','날짜','구분','내용','금액(원)']];
+    for(const m of ms){const oi=(m.inc||[]).reduce((a,x)=>a+x.v,0),ex=(m.ex||[]).reduce((a,x)=>a+x.v,0);
+      sum.push([ymL(m.ym),m.open,m.dues||0,m.interest||0,oi,m.parish||0,ex,m.end]);
+      if(m.dues)det.push([ymL(m.ym),'','들어온 돈','구역회비 합계',m.dues]);
+      if(m.interest)det.push([ymL(m.ym),'','들어온 돈','이자',m.interest]);
+      for(const x of m.inc||[])det.push([ymL(m.ym),x.d,'들어온 돈',x.t,x.v]);
+      if(m.parish)det.push([ymL(m.ym),'','나간 돈','교구회비',m.parish]);
+      for(const x of m.ex||[])det.push([ymL(m.ym),x.d,'나간 돈',x.t,x.v]);}
+    if(ms.length>1){const tin=ms.reduce((a,m)=>a+sumIn(m),0),tout=ms.reduce((a,m)=>a+sumOut(m),0);sum.push([]);sum.push([lab+' 합계','','들어온 돈',tin,'','나간 돈',tout,''])}
+    const wb=X.utils.book_new(),add=(n,aoa,w)=>{const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(c=>({wch:c}));const g=X.utils.decode_range(ws['!ref']);
+      for(let r=1;r<=g.e.r;r++)for(let c=0;c<=g.e.c;c++){const cell=ws[X.utils.encode_cell({r,c})];if(cell&&cell.t==='n')cell.z='#,##0'}X.utils.book_append_sheet(wb,ws,n)};
+    add('월별요약',sum,[13,14,13,10,12,12,15,14]);add('세부내역',det,[13,8,10,24,12]);
+    const name=`${D.group} 회비 ${lab.replace(/~/g,'-')} ${today()}.xlsx`,file=new File([X.write(wb,{bookType:'xlsx',type:'array'})],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  }catch(e){alertMsg(e.message||'엑셀 파일을 만들지 못했습니다')}
+  finally{btn.disabled=false;btn.textContent=old}
+}
+function alertMsg(m){let n=$('#vmsg');if(!n){n=document.createElement('p');n.id='vmsg';n.className='note';n.setAttribute('role','alert');$('#view').appendChild(n)}n.textContent=m}
+
 /* ---------- 보기 ---------- */
 const QUARTERS=[[0,4],[4,7],[7,10],[10,12]];
 const sumIn=m=>(m.dues||0)+(m.interest||0)+(m.inc||[]).reduce((a,x)=>a+x.v,0);
@@ -158,10 +189,11 @@ function show(d){
     ${(m.ex||[]).map(x=>`<div class="r x"><span><i>${esc(x.d)}</i>${esc(x.t)}</span><b>− ${won(x.v)}원</b></div>`).join('')}
     <div class="r end"><span>월말 잔액</span><b>${won(m.end)}원</b></div></section>`).join('')||'<p class="note">아직 기록이 없습니다.</p>')
   +`
-    <div class="foot"><button id="rf">새로 고침</button><button id="fg">로그아웃</button></div>`;
+    <div class="foot"><button class="xl" id="xl">${lab} 엑셀로 받기</button><button id="rf">새로 고침</button><button id="fg">로그아웃</button></div>`;
   $('#top').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{MODE=b.dataset.m;show(D)});
   $('#top').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{QI=+b.dataset.q;show(D)});
   $('#rf').onclick=()=>start();
+  $('#xl').onclick=()=>xlsx(shown,lab,$('#xl'));
   $('#fg').onclick=async()=>{await kvDel('key');BOX=null;gate('로그아웃했습니다. 다시 보려면 비밀번호를 입력하세요.')};
 }
 async function start(){

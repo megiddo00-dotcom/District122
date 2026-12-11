@@ -23,7 +23,10 @@
 --in:light-dark(#005599,#6fb3ef);--out:light-dark(#d23c3f,#ff7b7d);--outT:light-dark(#fdeeee,#3a1d20)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg)}
+html{background:var(--bg);overscroll-behavior-y:none}
+body{overscroll-behavior-y:none}
+@keyframes slL{from{transform:translateX(28px);opacity:.35}}@keyframes slR{from{transform:translateX(-28px);opacity:.35}}
+.slL{animation:slL .2s ease-out}.slR{animation:slR .2s ease-out}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 "Pretendard Variable",Pretendard,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip;font-feature-settings:"tnum"}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -350,7 +353,8 @@ function vList(){
   const by={};for(const t of list)(by[t.date.slice(0,7)]??=[]).push(t);
   $('#view').innerHTML=`<div class="sec"><div class="chips">${[['all','전체'],['in','입금'],['out','출금']].map(([k,l])=>`<button class="chip" data-act="listF" data-f="${k}" aria-pressed="${f===k}">${l}</button>`).join('')}</div></div>
   ${Object.keys(by).map(ym=>{const s=monthSum(ym);return `<div class="mh"><b>${ymL(ym)}</b><span class="num">들어옴 ${won(s.in)} · 나감 ${won(s.out)}</span></div><ul class="ledger">${by[ym].map(liTx).join('')}</ul>`}).join('')||'<p class="empty">해당 거래가 없습니다.</p>'}
-  <p class="hint" style="padding:14px 20px">시작 잔액 ${won(S.settings.opening)}원 (${md(S.settings.openingDate)} 이월)</p>`;
+  <p class="hint" style="padding:14px 20px 0">시작 잔액 ${won(S.settings.opening)}원 (${md(S.settings.openingDate)} 이월)</p>
+  <div class="sec"><button class="btn" style="width:100%" data-act="xlsx">엑셀로 내보내기</button></div>`;
 }
 
 /* ---------- 보고 ---------- */
@@ -394,6 +398,8 @@ function vSet(){
   <dl class="kv"><dt>등록된 휴대폰</dt><dd>이 휴대폰${DEV?' · '+md(DEV.at)+' 등록':''}</dd></dl>
   <div class="sline"><button class="btn" data-act="lockNow">지금 잠그기</button><button class="btn" data-act="pinChange">비밀번호 바꾸기</button></div></div>
   ${shareSec()}
+  <div class="sec"><h2>엑셀로 내보내기</h2><p class="hint">거래내역, 구역원별 납부현황, 월별요약을 엑셀 파일 하나로 만듭니다. 이 파일은 잠겨 있지 않으니 필요한 곳에만 두세요.</p>
+  <button class="btn" data-act="xlsx">엑셀 파일 만들기</button></div>
   <div class="sec"><h2>백업</h2><p class="hint">한 달에 한 번 백업 파일을 받아 구글 드라이브 등에 두세요. 백업 파일도 지금 비밀번호로 잠겨 있어, 비밀번호를 잊으면 열 수 없습니다.</p>
   <div class="sline"><button class="btn" data-act="backup">백업 받기</button><label class="btn" style="display:grid;place-items:center">백업 불러오기<input type="file" accept="application/json,.json" id="bkFile" hidden></label></div></div>
   <div class="sec"><button class="btn ghost out" data-act="reset">이 휴대폰의 기록 모두 지우기</button></div>`;
@@ -403,8 +409,8 @@ function vSet(){
 let onClose=null;
 function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#scrim').classList.add('on');requestAnimationFrame(()=>$('#sheet').classList.add('on'))}
 function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on');onClose&&onClose();onClose=null}
-function ask(msg,ok='확인',danger){return new Promise(r=>{openSheet(`<h3>${msg}</h3><div class="foot"><button class="btn" data-x="0">취소</button><button class="btn ${danger?'out':'pri'}" data-x="1">${ok}</button></div>`);
-  $('#sheet').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{closeSheet();r(b.dataset.x==='1')});onClose=()=>r(false)})}
+function ask(msg,ok='확인',danger){return new Promise(r=>{openSheet(`${msg.length>40?`<p style="font-size:19px;line-height:1.6;margin:4px 0 20px">${msg}</p>`:`<h3>${msg}</h3>`}<div class="foot"><button class="btn" data-x="0">취소</button><button class="btn ${danger?'out':'pri'}" data-x="1">${ok}</button></div>`);
+  $('#sheet').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{onClose=null;closeSheet();r(b.dataset.x==='1')});onClose=()=>r(false)})}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2600)}
 
 /* 입금 */
@@ -482,6 +488,17 @@ function outSheet(tx,preset){
   };draw();
 }
 /* 구역원 */
+/* 구역원 삭제: 입금 기록이 없으면 바로, 있으면 기록까지 지운다는 경고 후 삭제 */
+async function memberDelete(id){
+  const m=mem(id),txs=S.tx.filter(t=>t.mid===id),sum=txs.reduce((a,t)=>a+t.amount,0);
+  const ok=txs.length
+    ?await ask(`${esc(m.name)} 님에게 입금 기록 ${txs.length}건(${won(sum)}원)이 있습니다. 삭제하면 이 기록도 함께 지워져 잔액이 ${won(sum)}원 줄어듭니다. 실제로 받은 돈이면 삭제 대신 「빠진 구역원」으로 두세요. 그래도 삭제할까요?`,'기록까지 삭제',1)
+    :await ask(`${esc(m.name)} 님을 구역원 목록에서 삭제할까요?`,'삭제',1);
+  if(!ok)return;
+  S.members=S.members.filter(x=>x.id!==id);S.fees=S.fees.filter(f=>f.mid!==id);S.tx=S.tx.filter(t=>t.mid!==id);
+  for(const k in S.sent)S.sent[k]=S.sent[k].filter(x=>x!==id);
+  save();render();toast(`${m.name} 님을 삭제했습니다`);
+}
 function memberSheet(id){
   const m=mem(id),R=curIdx(),st=status(id,R),fee=feeFor(id,MONTHS()[R]),ms=MONTHS();
   const txs=sortTx(S.tx.filter(t=>t.cat==='dues'&&t.mid===id)).reverse();
@@ -492,8 +509,9 @@ function memberSheet(id){
   <div class="sline"><label class="field" style="flex:1"><span>월회비 변경(원)</span><input id="mFee" inputmode="numeric" value="${fee?won(fee):''}"></label><label class="field" style="flex:1"><span>적용 시작</span><select id="mFrom">${ms.map((x,i)=>`<option value="${x}" ${i===(fee?st.a.paid:0)?'selected':''}>${ymL(x)}</option>`).join('')}</select></label></div>
   <div class="chips" style="margin-bottom:14px"><button class="chip" id="mAct" aria-pressed="${m.active}">${m.active?'구역원 (활성)':'빠진 구역원'}</button></div>
   ${txs.length?`<ul class="ledger" style="margin:0 -20px 12px">${txs.map(liTx).join('')}</ul>`:''}
-  <div class="foot"><button class="btn" data-cancel>닫기</button><button class="btn pri" data-save>저장</button></div>`);
+  <div class="foot"><button class="btn out" data-mdel>삭제</button><button class="btn" data-cancel>닫기</button><button class="btn pri" data-save>저장</button></div>`);
   const sh=$('#sheet');
+  sh.querySelector('[data-mdel]').onclick=()=>memberDelete(id);
   $('#mAct').onclick=()=>{const b=$('#mAct'),v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v);b.textContent=v?'구역원 (활성)':'빠진 구역원'};
   sh.querySelectorAll('[data-act=editTx]').forEach(li=>li.onclick=()=>{closeSheet();inSheet(S.tx.find(t=>t.id===li.dataset.id))});
   sh.querySelector('[data-cancel]').onclick=closeSheet;
@@ -595,7 +613,7 @@ async function share(c,name,ttl){
   catch(e){if(e.name==='AbortError')return false}
   const url=c.toDataURL('image/png');
   return new Promise(r=>{openSheet(`<h3>이미지를 저장해서 보내세요</h3><p class="hint">이 브라우저는 바로 공유를 지원하지 않습니다. 이미지를 길게 눌러 저장한 뒤 카카오톡에서 첨부하세요.</p><div class="prev" style="margin:0 0 14px"><img src="${url}" alt="${esc(ttl)}"></div><div class="foot"><a class="btn" style="display:grid;place-items:center;text-decoration:none" href="${url}" download="${esc(name)}">파일로 받기</a><button class="btn pri" data-x>보냈어요</button></div>`);
-    $('#sheet [data-x]').onclick=()=>{closeSheet();r(true)};onClose=()=>r(false)});
+    $('#sheet [data-x]').onclick=()=>{onClose=null;closeSheet();r(true)};onClose=()=>r(false)});
 }
 
 /* ---------- 임원 페이지 ----------
@@ -677,6 +695,36 @@ function shareSec(){
   <div class="sline"><button class="btn pri" data-act="shareSave">저장하고 올리기</button>${sh?'<button class="btn ghost out" data-act="shareOff">임원 공유 끄기</button>':''}</div></details></div>`;
 }
 
+/* ---------- 엑셀 내보내기 ----------
+   SheetJS는 누를 때만 불러온다(오프라인이면 서비스워커 캐시). 시트: 거래내역·납부현황·월별요약 */
+const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+function loadXLSX(){return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=XLSX_URL;sc.onload=res;sc.onerror=()=>rej(new Error('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요'));document.head.appendChild(sc)})}
+async function exportXlsx(btn){
+  if(btn)btn.disabled=true;
+  try{
+    await loadXLSX();const X=window.XLSX,ms=MONTHS(),R=curIdx(),now=today().slice(0,7);
+    let bal=S.settings.opening;
+    const tx=[['날짜','구분','분류','내용','입금(원)','출금(원)','잔액(원)','메모'],[S.settings.openingDate,'이월','','이월금','','',bal,'']];
+    for(const t of sortTx(doneTx())){bal+=t.type==='in'?t.amount:-t.amount;tx.push([t.date,t.type==='in'?'입금':'출금',catL[t.cat],title(t),t.type==='in'?t.amount:'',t.type==='out'?t.amount:'',bal,t.memo||''])}
+    const pay=[['구역원','월회비(원)',...ms.map(m=>mL(m)),'납부 합계(원)',ymL(ms[R])+' 말 기준']];
+    for(const m of S.members){const st=status(m.id,R);pay.push([m.name+(m.active?'':' (빠짐)'),feeFor(m.id,ms[R])||'',...st.a.cells.map(v=>v||''),st.a.total,st.txt])}
+    const sum=[['월','월초 잔액(원)','구역회비(원)','이자(원)','기타수입(원)','교구회비(원)','그 밖의 지출(원)','월말 잔액(원)']];
+    for(const ym of ms.filter(x=>x<=now)){const l=doneTx().filter(t=>t.date.slice(0,7)===ym),sm=f=>l.filter(f).reduce((a,t)=>a+t.amount,0);
+      sum.push([ymL(ym),balBefore(ym),sm(t=>t.cat==='dues'),sm(t=>t.cat==='interest'),sm(t=>t.cat==='other_in'),sm(t=>t.cat==='parish'),sm(t=>t.cat==='expense'),balBefore(addM(ym,1))])}
+    const wb=X.utils.book_new();
+    const add=(name,aoa,w)=>{const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(c=>({wch:c}));const g=X.utils.decode_range(ws['!ref']);
+      for(let r=1;r<=g.e.r;r++)for(let c=0;c<=g.e.c;c++){const cell=ws[X.utils.encode_cell({r,c})];if(cell&&cell.t==='n')cell.z='#,##0'}
+      X.utils.book_append_sheet(wb,ws,name)};
+    add('거래내역',tx,[12,6,10,24,12,12,13,22]);add('납부현황',pay,[12,11,...ms.map(()=>9),13,16]);add('월별요약',sum,[13,14,13,10,12,12,15,14]);
+    const name=`${S.settings.group} 회비 ${today()}.xlsx`,file=new File([X.write(wb,{bookType:'xlsx',type:'array'})],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
+    const url=URL.createObjectURL(file);
+    openSheet(`<h3>엑셀 파일</h3><p class="hint">${esc(name)}</p><div class="foot"><button class="btn" data-cancel>닫기</button><a class="btn pri" style="display:grid;place-items:center;text-decoration:none" href="${url}" download="${esc(name)}">파일로 받기</a></div>`);
+    $('#sheet [data-cancel]').onclick=closeSheet;
+  }catch(e){toast(e.message||'엑셀 파일을 만들지 못했습니다')}
+  finally{if(btn)btn.disabled=false}
+}
+
 /* ---------- 백업 ---------- */
 async function backup(){
   const s=JSON.stringify(await seal(JSON.stringify(S),K,SALT)),name=`회비백업-${today()}.json`,file=new File([s],name,{type:'application/json'});
@@ -711,6 +759,7 @@ document.addEventListener('click',async e=>{
   else if(a==='mUp'){const i=+d.i;if(i>0){[S.members[i-1],S.members[i]]=[S.members[i],S.members[i-1]];save();render()}}
   else if(a==='mAdd'){const n=S.members.length+1;S.members.push({id:'m'+uid(),name:'새 구역원 '+n,active:true});save();render();memberSheet(S.members[S.members.length-1].id)}
   else if(a==='backup')backup();
+  else if(a==='xlsx')exportXlsx(el);
   else if(a==='lockNow')lockScreen();
   else if(a==='shareSave')shareSave(el);
   else if(a==='shareNow')upload(true);
@@ -817,6 +866,15 @@ async function boot(){
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(K&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER)lockScreen()});
 $('#scrim').onclick=closeSheet;
+/* 옆으로 밀어 탭 이동. 납부 표·칩·입력칸·시트·잠금 화면, 화면 가장자리(뒤로 가기 제스처)에서는 하지 않는다 */
+let sw0=null;
+document.addEventListener('touchstart',e=>{sw0=null;if(e.touches.length!==1||$('#sheet.on')||$('#lock.on'))return;
+  const p=e.touches[0];if(p.clientX<28||p.clientX>innerWidth-28)return;
+  if(e.target.closest('.grid,.chips,.seg,input,textarea,select,.tabs,.prev'))return;sw0={x:p.clientX,y:p.clientY,t:Date.now()}},{passive:true});
+document.addEventListener('touchend',e=>{if(!sw0)return;const p=e.changedTouches[0],dx=p.clientX-sw0.x,dy=p.clientY-sw0.y,dt=Date.now()-sw0.t;sw0=null;
+  if(dt>700||Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.6)return;
+  const i=TABS.findIndex(t=>t[0]===tab),j=i+(dx<0?1:-1);if(j<0||j>=TABS.length)return;
+  go(TABS[j][0]);const v=$('#view');v.classList.remove('slL','slR');void v.offsetWidth;v.classList.add(dx<0?'slL':'slR')},{passive:true});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h)&&h!==tab){tab=h;render()}});
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 window.__app={balance:()=>S&&balance(),status:(m,r)=>S&&status(m,r),drawInd,drawGroup};
