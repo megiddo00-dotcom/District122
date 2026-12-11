@@ -233,10 +233,10 @@ async function devKey(create){let d=null;try{d=await idbGet('device')}catch(e){}
 async function readInner(){const box=readBox();if(!box)return null;if(box.ct)return box;
   if(!box.dev)return null;const d=await devKey(false);if(!d)throw new Error('nodev');DEV=d;
   return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(box.dev.iv)},d.key,fromB64(box.dev.ct))))}
-function save(){if(!K||!S)return;const snap=JSON.stringify(S),k=K,s=SALT;
+function save(noUp){if(!K||!S)return;const snap=JSON.stringify(S),k=K,s=SALT;
   saveQ=saveQ.then(async()=>{if(!DEV)DEV=await devKey(true);const inner=JSON.stringify(await seal(snap,k,s)),iv=crypto.getRandomValues(new Uint8Array(12));
     const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},DEV.key,te.encode(inner));
-    localStorage.setItem(KEY,JSON.stringify({app:'gy122-dues',v:3,dev:{iv:toB64(iv),ct:toB64(ct)}}));storeOK=true;if(SHARE)scheduleUpload()})
+    localStorage.setItem(KEY,JSON.stringify({app:'gy122-dues',v:3,dev:{iv:toB64(iv),ct:toB64(ct)}}));storeOK=true;if(SHARE&&!noUp)scheduleUpload()})
   .catch(()=>{storeOK=false;toast('이 휴대폰에 저장하지 못했습니다. 백업을 받아 두세요.')})}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 const failGet=()=>{try{return JSON.parse(localStorage.getItem(FAIL))||{n:0,until:0}}catch(e){return{n:0,until:0}}};
@@ -633,6 +633,8 @@ async function upload(manual){
       if(r.status===401||r.status===403)throw new Error('토큰이 맞지 않거나 이 저장소에 쓸 권한(Contents 읽기·쓰기)이 없습니다');
       throw new Error('GitHub가 받지 않았습니다 ('+r.status+')');
     }
+    if(SHARE.canon!==S.settings.shareRepo){try{const q=await fetch(`https://api.github.com/repos/${S.settings.shareRepo}`,{headers:H,cache:'no-store'});
+      if(q.ok){const fn=(await q.json()).full_name;if(fn){S.settings.shareRepo=fn;SHARE.canon=fn;save(true)}}}catch(e){}}
     SHARE.pending=false;SHARE.at=Date.now();await idbSet('share',SHARE);if(manual)toast('임원 페이지에 올렸습니다. 1~5분 뒤 보입니다.');if(tab==='set')render();
   }catch(e){if(manual||navigator.onLine)toast('임원 페이지 올리기 실패: '+(e.message||'인터넷 연결을 확인하세요'))}
   finally{upBusy=false}
@@ -646,14 +648,14 @@ async function shareSave(btn){
   const repo=normRepo($('#shRepo').value),tok=$('#shTok').value.trim(),pw=$('#shPw').value;
   if(!/^[\w.-]+\/[\w.-]+$/.test(repo))return toast('저장소를 계정/저장소 형식으로 적으세요');
   if(!SHARE&&(!tok||!pw))return toast('처음에는 토큰과 임원 비밀번호를 모두 넣으세요');
-  if(pw&&pw.length<4)return toast('임원 비밀번호는 4자 이상으로 정하세요');
+  if(pw&&!/^\d{4,8}$/.test(pw))return toast('임원 비밀번호는 숫자 4~8자리로 정하세요');
   btn.disabled=true;
   if(!DEV)DEV=await devKey(true);
   const cfg=SHARE?{...SHARE}:{iter:600000};
   if(tok){const iv=crypto.getRandomValues(new Uint8Array(12));cfg.tiv=toB64(iv);cfg.tct=toB64(await crypto.subtle.encrypt({name:'AES-GCM',iv},DEV.key,te.encode(tok)))}
   if(pw){const salt=crypto.getRandomValues(new Uint8Array(16)),b=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveKey']);cfg.salt=toB64(salt);
     cfg.key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:cfg.iter,hash:'SHA-256'},b,{name:'AES-GCM',length:256},false,['encrypt'])}
-  await idbSet('share',cfg);SHARE=cfg;S.settings.shareRepo=repo;save();await saveQ;clearTimeout(upT);render();upload(true);
+  if(cfg.canon!==repo)delete cfg.canon;await idbSet('share',cfg);SHARE=cfg;S.settings.shareRepo=repo;save();await saveQ;clearTimeout(upT);render();upload(true);
 }
 function shareSec(){
   const sh=SHARE,repo=S.settings.shareRepo||'',url=shareURL();
@@ -666,7 +668,7 @@ function shareSec(){
   <details ${sh?'':'open'} style="margin-top:14px"><summary class="btn" style="display:flex;align-items:center;list-style:none">${sh?'설정 바꾸기':'임원 페이지 설정'}</summary>
   <label class="field" style="margin-top:14px"><span>GitHub 저장소 (계정/저장소)</span><input id="shRepo" value="${esc(repo)}" placeholder="예: megiddo00-dotcom/district122" autocapitalize="off" spellcheck="false"></label>
   <label class="field"><span>GitHub 토큰${sh?' (바꿀 때만)':''}</span><input id="shTok" type="password" autocomplete="off" placeholder="github_pat_로 시작"></label>
-  <label class="field"><span>임원 비밀번호, 4자 이상${sh?' (바꿀 때만)':''}</span><input id="shPw" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label class="field"><span>임원 비밀번호, 숫자 4~8자리${sh?' (바꿀 때만)':''}</span><input id="shPw" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
   <p class="note">토큰과 임원 비밀번호는 이 휴대폰의 기기 열쇠로 잠가 두고 백업 파일에는 넣지 않습니다. 임원 비밀번호는 저장되지 않으니 따로 적어 두세요.</p>
   <div class="sline"><button class="btn pri" data-act="shareSave">저장하고 올리기</button>${sh?'<button class="btn ghost out" data-act="shareOff">임원 공유 끄기</button>':''}</div></details></div>`;
 }
@@ -708,7 +710,7 @@ document.addEventListener('click',async e=>{
   else if(a==='lockNow')lockScreen();
   else if(a==='shareSave')shareSave(el);
   else if(a==='shareNow')upload(true);
-  else if(a==='shareTell'){const t=`${S.settings.group} 회비 임원 보기\n${shareURL()}\n\n위 주소를 열고 임원 비밀번호를 넣으세요. 비밀번호는 따로 알려 드립니다.`;
+  else if(a==='shareTell'){const t=`${S.settings.group} 회비 임원 보기\n${shareURL()}\n전해드린 비밀번호를 입력하세요.`;
     try{if(navigator.share){await navigator.share({text:t});return}}catch(e){if(e.name==='AbortError')return}
     try{await navigator.clipboard.writeText(t);toast('안내 글을 복사했습니다. 임원 카톡방에 붙여 넣으세요')}catch(e){toast('주소를 길게 눌러 복사하세요')}}
   else if(a==='shareCopy'){try{await navigator.clipboard.writeText(shareURL());toast('주소를 복사했습니다')}catch(e){toast('주소 칸을 길게 눌러 복사하세요')}}
