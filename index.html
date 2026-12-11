@@ -542,7 +542,7 @@ async function drawInd(mid,R){
   let msg;
   if(!st.a.total)msg=(R===0?mL(ms[0])+'분':mL(ms[0])+'~'+mL(ms[R])+'분')+' 미납';
   else if(st.k==='u')msg=(st.miss===1?mL(ms[R])+'분':mL(ms[st.a.paid])+'~'+mL(ms[R])+'분')+' 미납';
-  else msg=st.a.paid>=12?'회비 전체 완납':mL(ms[st.a.paid-1])+'분까지 완납'+(st.txt.startsWith('선납')?' ('+st.txt+')':'');
+  else msg=st.a.paid>=12?'회비 전체 완납':mL(ms[st.a.paid-1])+'분까지 완납';
   const red=st.k==='u';rr(x,P,y+130,W-2*P,120,28);x.fillStyle=red?'#fdeeee':'#e8f1f9';x.fill();
   let fs=48;x.font=`800 ${fs}px ${FONT}`;while(x.measureText(msg).width>W-2*P-60&&fs>34){fs-=2;x.font=`800 ${fs}px ${FONT}`}
   txt(x,msg,W/2,y+190+fs*.36,fs,800,red?'#d23c3f':'#005599','center');
