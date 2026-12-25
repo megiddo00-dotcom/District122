@@ -142,11 +142,12 @@ async function xlsx(ms,lab,btn){
   btn.disabled=true;const old=btn.textContent;btn.textContent='만드는 중…';
   try{
     await loadXLSX();const X=window.XLSX;
-    const sum=[['월','월초 잔액(원)','구역회비(원)','이자(원)','기타수입(원)','교구회비(원)','그 밖의 지출(원)','월말 잔액(원)']];
+    const sum=[['월','월초 잔액(원)','구역회비(원)',sisN()+' (원)','이자(원)','기타수입(원)','교구회비(원)','그 밖의 지출(원)','월말 잔액(원)']];
     const det=[['월','날짜','구분','내용','금액(원)']];
     for(const m of ms){const oi=(m.inc||[]).reduce((a,x)=>a+x.v,0),ex=(m.ex||[]).reduce((a,x)=>a+x.v,0);
-      sum.push([ymL(m.ym),m.open,m.dues||0,m.interest||0,oi,m.parish||0,ex,m.end]);
+      sum.push([ymL(m.ym),m.open,m.dues||0,m.sis||0,m.interest||0,oi,m.parish||0,ex,m.end]);
       if(m.dues)det.push([ymL(m.ym),'','들어온 돈','구역회비 합계',m.dues]);
+      if(m.sis)det.push([ymL(m.ym),'','들어온 돈',sisN(),m.sis]);
       if(m.interest)det.push([ymL(m.ym),'','들어온 돈','이자',m.interest]);
       for(const x of m.inc||[])det.push([ymL(m.ym),x.d,'들어온 돈',x.t,x.v]);
       if(m.parish)det.push([ymL(m.ym),'','나간 돈','교구회비',m.parish]);
@@ -154,7 +155,7 @@ async function xlsx(ms,lab,btn){
     if(ms.length>1){const tin=ms.reduce((a,m)=>a+sumIn(m),0),tout=ms.reduce((a,m)=>a+sumOut(m),0);sum.push([]);sum.push([lab+' 합계','','들어온 돈',tin,'','나간 돈',tout,''])}
     const wb=X.utils.book_new(),add=(n,aoa,w)=>{const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(c=>({wch:c}));const g=X.utils.decode_range(ws['!ref']);
       for(let r=1;r<=g.e.r;r++)for(let c=0;c<=g.e.c;c++){const cell=ws[X.utils.encode_cell({r,c})];if(cell&&cell.t==='n')cell.z='#,##0'}X.utils.book_append_sheet(wb,ws,n)};
-    add('월별요약',sum,[13,14,13,10,12,12,15,14]);add('세부내역',det,[13,8,10,24,12]);
+    add('월별요약',sum,[13,14,13,13,10,12,12,15,14]);add('세부내역',det,[13,8,10,24,12]);
     const name=`${D.group} 회비 ${lab.replace(/~/g,'-')} ${today()}.xlsx`,file=new File([X.write(wb,{bookType:'xlsx',type:'array'})],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
     const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
@@ -165,7 +166,8 @@ function alertMsg(m){let n=$('#vmsg');if(!n){n=document.createElement('p');n.id=
 
 /* ---------- 보기 ---------- */
 const QUARTERS=[[0,4],[4,7],[7,10],[10,12]];
-const sumIn=m=>(m.dues||0)+(m.interest||0)+(m.inc||[]).reduce((a,x)=>a+x.v,0);
+const sisN=()=>(D&&D.sisName)||'구역회비(조)';
+const sumIn=m=>(m.dues||0)+(m.sis||0)+(m.interest||0)+(m.inc||[]).reduce((a,x)=>a+x.v,0);
 const sumOut=m=>(m.parish||0)+(m.ex||[]).reduce((a,x)=>a+x.v,0);
 const range=ms=>ms.length?(ms.length===1?mL(ms[0].ym):mL(ms[0].ym)+'~'+mL(ms[ms.length-1].ym)):'';
 function quarters(){const st=D.months[0]?.ym;if(!st)return[];const idx=ym=>(+ym.slice(0,4)-+st.slice(0,4))*12+mN(ym)-mN(st);
@@ -183,6 +185,7 @@ function show(d){
   $('#view').innerHTML=(shown.slice().reverse().map(m=>`<section class="mon"><h2>${ymL(m.ym)}</h2>
     <div class="r sub"><span>월초 잔액</span><b>${won(m.open)}원</b></div>
     <div class="r"><span>구역회비</span><b>${m.dues?'+ ':''}${won(m.dues)}원</b></div>
+    ${m.sis?`<div class="r"><span>${esc(sisN())}</span><b>+ ${won(m.sis)}원</b></div>`:''}
     ${m.interest?`<div class="r"><span>이자</span><b>+ ${won(m.interest)}원</b></div>`:''}
     ${(m.inc||[]).map(x=>`<div class="r"><span>${esc(x.t)}</span><b>+ ${won(x.v)}원</b></div>`).join('')}
     <div class="r ${m.parish?'o':''}"><span>교구회비</span><b>${m.parish?'− ':''}${won(m.parish)}원</b></div>

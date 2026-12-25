@@ -93,7 +93,7 @@ main{padding:0 0 12px}
 .chip[aria-pressed=true]{background:var(--ci);border-color:var(--ci);color:#fff;font-weight:600}
 .chip.cnt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.mgrid .chip{border-radius:12px;min-height:56px}
+.mgrid .chip{border-radius:12px;min-height:56px;padding:8px 4px}
 </style>
 <main id="view"></main>
 
@@ -288,14 +288,19 @@ function parishTodo(){
     const d=parishDate(ym);if(t>=d)out.push({ym,d});
   }return out;
 }
+/* 자매님들 조에서 매달 들어오는 회비. 이름은 설정에서 바꿀 수 있다(joName).
+   v1.9 첫 배포본이 설정 저장 때 남긴 옛 기본값 '자매회비'(sisName)는 무시한다 */
+const SIS_DEF='구역회비(조)';
+const sisN=()=>{const s=S&&S.settings;return(s&&(s.joName||(s.sisName!=='자매회비'&&s.sisName)))||SIS_DEF};
 function title(t){
+  if(t.cat==='sis')return sisN();
   if(t.cat==='dues')return(mem(t.mid)?.name||'구역원')+' 회비';
   if(t.cat==='interest')return'이자';
   if(t.cat==='parish')return'교구회비';
   if(t.cat==='other_in')return t.item||'기타수입';
   return[t.target,t.item].filter(Boolean).join(' ')||'구역 지출';
 }
-const catL={dues:'구역회비',interest:'이자',other_in:'기타수입',parish:'교구회비',expense:'구역 지출'};
+const catL={dues:'구역회비',interest:'이자',get sis(){return sisN()},other_in:'기타수입',parish:'교구회비',expense:'구역 지출'};
 function rangeTxt(cells,from,to){const ms=MONTHS();return from===to?mL(ms[from])+'분':mL(ms[from])+'~'+mL(ms[to])+'분'}
 
 /* ---------- 화면 틀 ---------- */
@@ -388,6 +393,7 @@ function vSet(){
   <label class="field"><span>구역 이름</span><input id="sGroup" value="${esc(s.group)}"></label>
   <div class="sline"><label class="field" style="flex:1"><span>이월금(원)</span><input id="sOpen" inputmode="numeric" class="num" value="${won(s.opening)}"></label><label class="field" style="flex:1"><span>이월 날짜</span><input id="sOpenD" type="date" value="${s.openingDate}"></label></div>
   <label class="field"><span>교구회비 월 금액(원)</span><input id="sParish" inputmode="numeric" value="${won(s.parish)}"></label>
+  <label class="field"><span>자매님 조에서 들어오는 회비 이름</span><input id="sSis" value="${esc(sisN())}" maxlength="10"></label>
   <button class="btn pri" data-act="saveSet">저장</button></div>
   <div class="sec"><h2>교회 심벌</h2><p class="hint">통장 띠, 보고 이미지, 임원 페이지 배경에 교회 심벌이 워터마크로 옅게 깔립니다.</p>
   <button class="chip" data-act="symToggle" aria-pressed="${!s.symbolOff}">${s.symbolOff?'심벌 워터마크 꺼짐':'심벌 워터마크 켜짐'}</button></div>
@@ -419,6 +425,7 @@ function inSheet(tx){
   const infoHTML=()=>{
     const isM=st.who&&st.who.startsWith('m'),fee=isM&&feeFor(st.who,MONTHS()[0]);
     let info='';
+    if(st.who==='sis'&&st.auto&&st.amount===st.auto.amount)return `<p class="note good">지난번(${md(st.auto.date)}) 금액을 넣어 두었습니다. 다르면 고치세요.</p>`;
     if(isM&&st.amount){
       if(!fee&&!tx){info=`<p class="note">첫 입금입니다. 몇 개월치인지 고르면 이 분의 월회비가 정해집니다.</p><div class="chips" style="margin-bottom:14px">${[1,2,3,6,12].map(n=>{const f=st.amount/n;return `<button class="chip" data-mo="${n}" aria-pressed="${st.months===n}" ${Number.isInteger(f)?'':'disabled'}>${n}개월 · 월 ${won(f)}</button>`}).join('')}</div>`;
         if(st.months)info+=`<p class="note good">${mL(MONTHS()[0])}부터 ${st.months}개월분으로 기록합니다.</p>`;}
@@ -431,14 +438,15 @@ function inSheet(tx){
   const upInfo=()=>{const el=$('#fInfo');if(!el)return;el.innerHTML=infoHTML();el.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{st.months=+b.dataset.mo;upInfo()})};
   const draw=()=>{
     openSheet(`<h3>${tx?'입금 고치기':'입금 기록'}</h3>
-    <div class="field"><span>누가 / 무엇</span><div class="mgrid">${S.members.filter(m=>m.active||m.id===st.who).map(m=>`<button class="chip" data-who="${m.id}" aria-pressed="${st.who===m.id}">${esc(m.name)}</button>`).join('')}<button class="chip" data-who="interest" aria-pressed="${st.who==='interest'}">이자</button><button class="chip" data-who="other_in" aria-pressed="${st.who==='other_in'}">기타수입</button></div></div>
+    <div class="field"><span>누가 / 무엇</span><div class="mgrid">${S.members.filter(m=>m.active||m.id===st.who).map(m=>`<button class="chip" data-who="${m.id}" aria-pressed="${st.who===m.id}">${esc(m.name)}</button>`).join('')}<button class="chip" data-who="interest" aria-pressed="${st.who==='interest'}">이자</button><button class="chip" data-who="sis" aria-pressed="${st.who==='sis'}">${esc(sisN())}</button><button class="chip" data-who="other_in" aria-pressed="${st.who==='other_in'}">기타수입</button></div></div>
     <label class="field amt"><span>금액(원)</span><input id="fAmt" inputmode="numeric" class="num" value="${st.amount?won(st.amount):''}" placeholder="0"></label>
     <div id="fInfo"></div>
     ${st.who==='other_in'?`<label class="field"><span>내용</span><input id="fItem" value="${esc(st.item)}" placeholder="예: 후원금"></label>`:''}
     <div class="sline"><label class="field" style="flex:1"><span>날짜</span><input id="fDate" type="date" value="${st.date}"></label><label class="field" style="flex:1.4"><span>메모(선택)</span><input id="fMemo" value="${esc(st.memo)}"></label></div>
     <div class="foot">${tx?'<button class="btn out" data-del>삭제</button>':''}<button class="btn" data-cancel>취소</button><button class="btn pri" data-save>저장</button></div>`);
     const sh=$('#sheet'),grab=()=>{st.amount=parseAmt($('#fAmt').value);st.date=$('#fDate').value||today();st.memo=$('#fMemo').value.trim();if($('#fItem'))st.item=$('#fItem').value.trim()};
-    sh.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{grab();st.who=b.dataset.who;st.months=null;draw()});
+    sh.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{grab();if(st.auto&&st.amount===st.auto.amount)st.amount=0;st.auto=null;st.who=b.dataset.who;st.months=null;
+      if(st.who==='sis'&&!tx&&!st.amount){const last=sortTx(doneTx().filter(t=>t.cat==='sis')).pop();if(last){st.auto=last;st.amount=last.amount}}draw()});
     upInfo();
     const a=$('#fAmt');a.oninput=()=>{const v=parseAmt(a.value);a.value=v?won(v):'';if(v!==st.amount){st.amount=v;st.months=null;upInfo()}};
     $('#fDate').oninput=()=>{st.date=$('#fDate').value||today();upInfo()};
@@ -575,6 +583,7 @@ async function drawGroup(p){
     items.push({t:'mon',s:ymL(ym)});
     items.push({t:'row',l:'월초 잔액',v:balBefore(ym),k:'bal'});
     items.push({t:'row',l:'구역회비',v:sum(ym,t=>t.cat==='dues'),k:'in'});
+    const si=sum(ym,t=>t.cat==='sis');if(si)items.push({t:'row',l:sisN(),v:si,k:'in'});
     const it=sum(ym,t=>t.cat==='interest');if(it)items.push({t:'row',l:'이자',v:it,k:'in'});
     const oi=sum(ym,t=>t.cat==='other_in');if(oi)items.push({t:'row',l:'기타수입',v:oi,k:'in'});
     items.push({t:'row',l:'교구회비',v:sum(ym,t=>t.cat==='parish'),k:'out'});
@@ -624,10 +633,10 @@ const shareURL=()=>{const r=normRepo(S.settings.shareRepo).split('/');return r.l
 function shareData(){
   const now=today().slice(0,7),list=MONTHS().filter(ym=>ym<=now),all=doneTx(),d=new Date();
   const line=t=>({d:md(t.date),t:title(t),v:t.amount});
-  return{group:S.settings.group,updated:(d.getMonth()+1)+'월 '+d.getDate()+'일 '+pad(d.getHours())+':'+pad(d.getMinutes()),balance:balance(),
+  return{group:S.settings.group,sisName:sisN(),updated:(d.getMonth()+1)+'월 '+d.getDate()+'일 '+pad(d.getHours())+':'+pad(d.getMinutes()),balance:balance(),
     totIn:all.filter(t=>t.type==='in').reduce((a,t)=>a+t.amount,0),totOut:all.filter(t=>t.type==='out').reduce((a,t)=>a+t.amount,0),
     months:list.map(ym=>{const tx=sortTx(all.filter(t=>t.date.slice(0,7)===ym)),sm=f=>tx.filter(f).reduce((a,t)=>a+t.amount,0);
-      return{ym,open:balBefore(ym),dues:sm(t=>t.cat==='dues'),interest:sm(t=>t.cat==='interest'),inc:tx.filter(t=>t.cat==='other_in').map(line),
+      return{ym,open:balBefore(ym),dues:sm(t=>t.cat==='dues'),sis:sm(t=>t.cat==='sis'),interest:sm(t=>t.cat==='interest'),inc:tx.filter(t=>t.cat==='other_in').map(line),
         parish:sm(t=>t.cat==='parish'),ex:tx.filter(t=>t.cat==='expense').map(line),end:balBefore(addM(ym,1))}})};
 }
 let upT=null,upBusy=false;
@@ -708,14 +717,14 @@ async function exportXlsx(btn){
     for(const t of sortTx(doneTx())){bal+=t.type==='in'?t.amount:-t.amount;tx.push([t.date,t.type==='in'?'입금':'출금',catL[t.cat],title(t),t.type==='in'?t.amount:'',t.type==='out'?t.amount:'',bal,t.memo||''])}
     const pay=[['구역원','월회비(원)',...ms.map(m=>mL(m)),'납부 합계(원)',ymL(ms[R])+' 말 기준']];
     for(const m of S.members){const st=status(m.id,R);pay.push([m.name+(m.active?'':' (빠짐)'),feeFor(m.id,ms[R])||'',...st.a.cells.map(v=>v||''),st.a.total,st.txt])}
-    const sum=[['월','월초 잔액(원)','구역회비(원)','이자(원)','기타수입(원)','교구회비(원)','그 밖의 지출(원)','월말 잔액(원)']];
+    const sum=[['월','월초 잔액(원)','구역회비(원)',sisN()+' (원)','이자(원)','기타수입(원)','교구회비(원)','그 밖의 지출(원)','월말 잔액(원)']];
     for(const ym of ms.filter(x=>x<=now)){const l=doneTx().filter(t=>t.date.slice(0,7)===ym),sm=f=>l.filter(f).reduce((a,t)=>a+t.amount,0);
-      sum.push([ymL(ym),balBefore(ym),sm(t=>t.cat==='dues'),sm(t=>t.cat==='interest'),sm(t=>t.cat==='other_in'),sm(t=>t.cat==='parish'),sm(t=>t.cat==='expense'),balBefore(addM(ym,1))])}
+      sum.push([ymL(ym),balBefore(ym),sm(t=>t.cat==='dues'),sm(t=>t.cat==='sis'),sm(t=>t.cat==='interest'),sm(t=>t.cat==='other_in'),sm(t=>t.cat==='parish'),sm(t=>t.cat==='expense'),balBefore(addM(ym,1))])}
     const wb=X.utils.book_new();
     const add=(name,aoa,w)=>{const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=w.map(c=>({wch:c}));const g=X.utils.decode_range(ws['!ref']);
       for(let r=1;r<=g.e.r;r++)for(let c=0;c<=g.e.c;c++){const cell=ws[X.utils.encode_cell({r,c})];if(cell&&cell.t==='n')cell.z='#,##0'}
       X.utils.book_append_sheet(wb,ws,name)};
-    add('거래내역',tx,[12,6,10,24,12,12,13,22]);add('납부현황',pay,[12,11,...ms.map(()=>9),13,16]);add('월별요약',sum,[13,14,13,10,12,12,15,14]);
+    add('거래내역',tx,[12,6,10,24,12,12,13,22]);add('납부현황',pay,[12,11,...ms.map(()=>9),13,16]);add('월별요약',sum,[13,14,13,13,10,12,12,15,14]);
     const name=`${S.settings.group} 회비 ${today()}.xlsx`,file=new File([X.write(wb,{bookType:'xlsx',type:'array'})],name,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
     const url=URL.createObjectURL(file);
@@ -754,7 +763,7 @@ document.addEventListener('click',async e=>{
     const ok=await share(await drawInd(d.id,R),`${m.name}-${ym}.png`,`${S.settings.group} 회비 · ${m.name}`);
     if(ok){(S.sent[ym]??=[]);if(!S.sent[ym].includes(d.id))S.sent[ym].push(d.id);save()}render()}
   else if(a==='sendGrp'){el.disabled=true;await share(await drawGroup(ui.period),`입출금현황-${PERIODS[ui.period][2]}.png`,`${S.settings.group} 회비 입출금 현황`);el.disabled=false}
-  else if(a==='saveSet'){const s=S.settings;s.group=$('#sGroup').value.trim()||s.group;s.opening=parseAmt($('#sOpen').value);s.openingDate=$('#sOpenD').value||s.openingDate;s.parish=parseAmt($('#sParish').value)||s.parish;save();render();toast('저장했습니다')}
+  else if(a==='saveSet'){const s=S.settings;s.group=$('#sGroup').value.trim()||s.group;s.opening=parseAmt($('#sOpen').value);s.openingDate=$('#sOpenD').value||s.openingDate;s.parish=parseAmt($('#sParish').value)||s.parish;{const n=$('#sSis').value.trim();s.joName=n&&n!==SIS_DEF?n:undefined;delete s.sisName}save();render();toast('저장했습니다')}
   else if(a==='symToggle'){S.settings.symbolOff=!S.settings.symbolOff;save();render()}
   else if(a==='mUp'){const i=+d.i;if(i>0){[S.members[i-1],S.members[i]]=[S.members[i],S.members[i-1]];save();render()}}
   else if(a==='mAdd'){const n=S.members.length+1;S.members.push({id:'m'+uid(),name:'새 구역원 '+n,active:true});save();render();memberSheet(S.members[S.members.length-1].id)}
